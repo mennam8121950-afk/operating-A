@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CPU-SIM & Banker — Glass Edition</title>
+  <style>
+    :root {
+      --bg1: #0b1020;
+      --bg2: #121a33;
+      --glass: rgba(255, 255, 255, 0.06);
+      --glass-strong: rgba(255, 255, 255, 0.10);
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #eef2ff;
+      --muted: #9aa6c7;
+      --accent: #6366f1;
+      --accent2: #14b8a6;
+      --safe: #10b981;
+      --wait: #f59e0b;
+      --bad: #f43f5e;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 12% 18%, rgba(99, 102, 241, 0.28), transparent 36%),
+        radial-gradient(circle at 88% 12%, rgba(20, 184, 166, 0.22), transparent 34%),
+        radial-gradient(circle at 75% 88%, rgba(244, 63, 94, 0.16), transparent 36%),
+        linear-gradient(135deg, var(--bg1), var(--bg2));
+      padding: 28px 20px 48px;
+    }
+
+    .wrap { max-width: 1120px; margin: 0 auto; }
+
+    header {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+
+    .pill-title {
+      display: inline-block;
+      font-size: 0.75rem;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--accent2);
+      background: rgba(20, 184, 166, 0.12);
+      border: 1px solid rgba(20, 184, 166, 0.3);
+      padding: 5px 12px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    header h1 { font-size: 2rem; font-weight: 800; letter-spacing: -0.5px; }
+    header p { color: var(--muted); font-size: 0.94rem; margin-top: 4px; }
+
+    .nav-pills {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      background: var(--glass);
+      border: 1px solid var(--border);
+      padding: 6px;
+      border-radius: 999px;
+      width: fit-content;
+      margin: 0 auto 24px;
+      backdrop-filter: blur(14px);
+    }
+
+    .nav-btn {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      padding: 10px 20px;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: 0.2s ease;
+    }
+
+    .nav-btn:hover { color: var(--text); }
+    .nav-btn.active {
+      background: linear-gradient(135deg, var(--accent), #4f46e5);
+      color: #fff;
+      box-shadow: 0 6px 20px rgba(99, 102, 241, 0.4);
+    }
+
+    .panel { display: none; gap: 18px; }
+    .panel.active { display: grid; }
+
+    .card {
+      background: var(--glass);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      backdrop-filter: blur(16px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+    }
+
+    .card h2 {
+      font-size: 1rem;
+      font-weight: 700;
+      margin-bottom: 14px;
+      color: #dbe4ff;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 18px;
+    }
+
+    .form-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: end;
+      margin-bottom: 12px;
+    }
+
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-weight: 600;
+      flex: 1;
+      min-width: 82px;
+    }
+
+    input, select {
+      background: rgba(10, 14, 28, 0.65);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 0.9rem;
+      outline: none;
+    }
+
+    input:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22);
+    }
+
+    button.btn {
+      background: linear-gradient(135deg, var(--accent), #4f46e5);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 9px 15px;
+      font-weight: 700;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: 0.18s ease;
+    }
+
+    button.btn:hover { transform: translateY(-1px); filter: brightness(1.08); }
+
+    button.btn.soft {
+      background: var(--glass-strong);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    button.btn.teal {
+      background: linear-gradient(135deg, var(--accent2), #0d9488);
+    }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,0.07); text-align: center; }
+    th { color: var(--muted); font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.6px; }
+
+    .gantt-wrap {
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      overflow-x: auto;
+    }
+
+    .gantt-bar {
+      display: flex;
+      min-width: 520px;
+      min-height: 54px;
+      border-radius: 10px;
+      overflow: hidden;
+      gap: 3px;
+    }
+
+    .gantt-block {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      font-weight: 700;
+      font-size: 0.8rem;
+      color: #fff;
+      border-radius: 8px;
+      min-width: 38px;
+      padding: 4px;
+    }
+
+    .gantt-block.idle {
+      background: rgba(255,255,255,0.08);
+      color: var(--muted);
+    }
+
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+      margin: 14px 0;
+    }
+
+    .kpi {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      text-align: center;
+    }
+
+    .kpi span { display: block; font-size: 0.74rem; color: var(--muted); }
+    .kpi strong { font-size: 1.2rem; color: #fff; }
+
+    .badge {
+      display: inline-block;
+      margin-top: 10px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+
+    .badge.safe { background: rgba(16,185,129,0.16); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.35); }
+    .badge.wait { background: rgba(245,158,11,0.16); color: #fcd34d; border: 1px solid rgba(245,158,11,0.35); }
+    .badge.unsafe { background: rgba(244,63,94,0.16); color: #fda4af; border: 1px solid rgba(244,63,94,0.35); }
+
+    .terminal {
+      background: rgba(5, 8, 18, 0.82);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 0.86rem;
+      color: #c7d2fe;
+      min-height: 220px;
+      max-height: 280px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="pill-title">Operating Systems Project</div>
+      <h1>CPU-SIM &amp; Banker's Studio</h1>
+      <p>Interactive Scheduling &amp; Deadlock Avoidance Visualizer</p>
+    </header>
+
+    <div class="nav-pills">
+      <button class="nav-btn active" onclick="switchTab('sched', this)">CPU Scheduling</button>
+      <button class="nav-btn" onclick="switchTab('banker', this)">Banker's Algorithm</button>
+      <button class="nav-btn" onclick="switchTab('cli', this)">Command Runner</button>
+    </div>
+
+    <!-- SCHEDULING -->
+    <section id="sched" class="panel active">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Add / Modify Process</h2>
+          <div class="form-row">
+            <label>PID (Modify)<input id="procPid" type="text" placeholder="P2" /></label>
+            <label>Arrival<input id="procAt" type="number" min="0" value="0" /></label>
+            <label>Burst<input id="procBt" type="number" min="1" value="5" /></label>
+            <label>Priority<input id="procPrio" type="number" min="0" value="2" /></label>
+          </div>
+          <div class="form-row">
+            <button class="btn" onclick="addProcess()">+ Add</button>
+            <button class="btn soft" onclick="modifyProcess()">Update</button>
+            <button class="btn teal" onclick="loadDemoProcesses()">Load Demo</button>
+            <button class="btn soft" onclick="clearProcesses()">Clear</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Run Algorithm</h2>
+          <div class="form-row">
+            <label>Algorithm
+              <select id="algoSelect" onchange="toggleQuantum()">
+                <option value="fcfs">FCFS</option>
+                <option value="sjf">SJF</option>
+                <option value="srtf">SRTF</option>
+                <option value="priority">Priority (Low = High)</option>
+                <option value="rr">Round Robin</option>
+              </select>
+            </label>
+            <label id="quantumWrap" style="display:none;">Quantum
+              <input id="quantumVal" type="number" min="1" value="2" />
+            </label>
+            <button class="btn" onclick="runScheduler()">Run Simulation</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Process Queue</h2>
+        <table>
+          <thead><tr><th>PID</th><th>AT</th><th>BT</th><th>Priority</th><th>Action</th></tr></thead>
+          <tbody id="procTableBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card" id="schedResultCard" style="display:none;">
+        <h2 id="schedTitle">Result</h2>
+        <div class="gantt-wrap"><div class="gantt-bar" id="ganttBar"></div></div>
+        <div class="kpis" id="schedMetrics"></div>
+        <table>
+          <thead><tr><th>PID</th><th>AT</th><th>BT</th><th>Prio</th><th>CT</th><th>TAT</th><th>WT</th></tr></thead>
+          <tbody id="resultTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- BANKER -->
+    <section id="banker" class="panel">
+      <div class="card">
+        <h2>Banker's Controls</h2>
+        <div class="form-row">
+          <button class="btn teal" onclick="loadBankerDemo()">banker demo</button>
+          <button class="btn soft" onclick="checkBankerSafe()">banker safe</button>
+        </div>
+        <div class="form-row">
+          <label>Process
+            <select id="reqPid">
+              <option value="0">P0</option><option value="1">P1</option>
+              <option value="2">P2</option><option value="3">P3</option><option value="4">P4</option>
+            </select>
+          </label>
+          <label>R0<input id="req0" type="number" min="0" value="1" /></label>
+          <label>R1<input id="req1" type="number" min="0" value="0" /></label>
+          <label>R2<input id="req2" type="number" min="0" value="2" /></label>
+          <button class="btn" onclick="requestResources()">Request</button>
+          <button class="btn soft" onclick="presetUnsafeRequest()">Preset Unsafe (P0)</button>
+        </div>
+        <div id="bankerStatus"></div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h2 style="margin:0;">Allocation / Max / Need</h2>
+          <strong id="availableText" style="color:var(--accent2); font-size:0.9rem;"></strong>
+        </div>
+        <table>
+          <thead><tr><th>PID</th><th>Allocation</th><th>Max</th><th>Need</th></tr></thead>
+          <tbody id="bankerTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- CLI -->
+    <section id="cli" class="panel">
+      <div class="card">
+        <h2>Quick Command Runner</h2>
+        <div class="form-row">
+          <input id="cliInput" type="text" style="flex:1;" placeholder="banker req 0 2 3 0  |  run rr 4" onkeydown="if(event.key==='Enter') runCli()" />
+          <button class="btn" onclick="runCli()">Execute</button>
+          <button class="btn soft" onclick="clearCli()">Clear</button>
+        </div>
+        <div class="form-row">
+          <button class="btn soft" onclick="runPresetCli('help')">help</button>
+          <button class="btn soft" onclick="runPresetCli('banker demo')">banker demo</button>
+          <button class="btn soft" onclick="runPresetCli('banker safe')">banker safe</button>
+          <button class="btn soft" onclick="runPresetCli('run fcfs')">run fcfs</button>
+          <button class="btn soft" onclick="runPresetCli('run rr 4')">run rr 4</button>
+        </div>
+        <div class="terminal" id="cliLog">CPU-SIM Glass Ready. Type 'help' for commands.</div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const COLORS = ['#6366f1', '#14b8a6', '#8b5cf6', '#f59e0b', '#ec4899'];
+    let processes = [];
+    let nextPidNum = 1;
+    let bankerState = {
+      alloc: [[0,1,0],[2,0,0],[3,0,2],[2,1,1],[0,0,2]],
+      max:   [[7,5,3],[3,2,2],[9,0,2],[2,2,2],[4,3,3]],
+      avail: [3,3,2]
+    };
+
+    function switchTab(id, btn) {
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      btn.classList.add('active');
+    }
+
+    function toggleQuantum() {
+      document.getElementById('quantumWrap').style.display =
+        document.getElementById('algoSelect').value === 'rr' ? 'flex' : 'none';
+    }
+
+    function loadDemoProcesses() {
+      processes = [
+        { pid: 'P1', at: 0, bt: 5, prio: 2 },
+        { pid: 'P2', at: 2, bt: 3, prio: 1 },
+        { pid: 'P3', at: 1, bt: 5, prio: 3 }
+      ];
+      nextPidNum = 4;
+      renderProcesses();
+    }
+
+    function clearProcesses() {
+      processes = [];
+      nextPidNum = 1;
+      renderProcesses();
+      document.getElementById('schedResultCard').style.display = 'none';
+    }
+
+    function addProcess() {
+      const at = Number(document.getElementById('procAt').value);
+      const bt = Number(document.getElementById('procBt').value);
+      const prio = Number(document.getElementById('procPrio').value);
+      if (bt <= 0 || [at, bt, prio].some(Number.isNaN)) return;
+      processes.push({ pid: 'P' + (nextPidNum++), at, bt, prio });
+      renderProcesses();
+    }
+
+    function modifyProcess() {
+      const pid = document.getElementById('procPid').value.trim().toUpperCase();
+      const t = processes.find(p => p.pid.toUpperCase() === pid);
+      if (!t) return logCli(`[ERR] ${pid} not found.`);
+      t.at = Number(document.getElementById('procAt').value);
+      t.bt = Number(document.getElementById('procBt').value);
+      t.prio = Number(document.getElementById('procPrio').value);
+      renderProcesses();
+    }
+
+    function deleteProcess(pid) {
+      processes = processes.filter(p => p.pid !== pid);
+      renderProcesses();
+    }
+
+    function renderProcesses() {
+      document.getElementById('procTableBody').innerHTML = processes.map(p => `
+        <tr>
+          <td><strong>${p.pid}</strong></td><td>${p.at}</td><td>${p.bt}</td><td>${p.prio}</td>
+          <td><button class="btn soft" style="padding:5px 10px;" onclick="deleteProcess('${p.pid}')">Delete</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function runScheduler() {
+      if (!processes.length) return;
+      const algo = document.getElementById('algoSelect').value;
+      const q = Math.max(1, Number(document.getElementById('quantumVal').value || 2));
+      const list = processes.map((p, i) => ({ ...p, rem: p.bt, ct: 0, done: false, color: COLORS[i % COLORS.length] }));
+      const segs = [];
+      let t = 0, doneCount = 0;
+
+      if (algo === 'fcfs') {
+        for (const p of [...list].sort((a, b) => a.at - b.at)) {
+          if (t < p.at) { segs.push({ label: 'IDLE', start: t, end: p.at, idle: true }); t = p.at; }
+          segs.push({ label: p.pid, start: t, end: t + p.bt, color: p.color });
+          t += p.bt; p.ct = t; p.done = true;
+        }
+      } else if (algo === 'sjf' || algo === 'priority') {
+        while (doneCount < list.length) {
+          const ready = list.filter(p => !p.done && p.at <= t);
+          if (!ready.length) {
+            const nxt = Math.min(...list.filter(p => !p.done).map(p => p.at));
+            segs.push({ label: 'IDLE', start: t, end: nxt, idle: true }); t = nxt; continue;
+          }
+          ready.sort((a, b) => algo === 'sjf' ? (a.bt - b.bt || a.at - b.at) : (a.prio - b.prio || a.at - b.at));
+          const p = ready[0];
+          segs.push({ label: p.pid, start: t, end: t + p.bt, color: p.color });
+          t += p.bt; p.ct = t; p.done = true; doneCount++;
+        }
+      } else if (algo === 'srtf') {
+        while (doneCount < list.length) {
+          const ready = list.filter(p => p.rem > 0 && p.at <= t);
+          if (!ready.length) {
+            const nxt = Math.min(...list.filter(p => p.rem > 0).map(p => p.at));
+            segs.push({ label: 'IDLE', start: t, end: nxt, idle: true }); t = nxt; continue;
+          }
+          ready.sort((a, b) => a.rem - b.rem || a.at - b.at);
+          const p = ready[0];
+          pushSeg(segs, p.pid, t, t + 1, p.color);
+          p.rem--; t++;
+          if (!p.rem) { p.ct = t; p.done = true; doneCount++; }
+        }
+      } else {
+        const queue = [], seen = new Set();
+        const pull = () => list.filter(p => p.at <= t && !seen.has(p.pid) && p.rem > 0)
+          .sort((a, b) => a.at - b.at).forEach(p => { seen.add(p.pid); queue.push(p); });
+        pull();
+        while (doneCount < list.length) {
+          if (!queue.length) {
+            const nxt = Math.min(...list.filter(p => p.rem > 0).map(p => p.at));
+            segs.push({ label: 'IDLE', start: t, end: nxt, idle: true }); t = nxt; pull(); continue;
+          }
+          const p = queue.shift(), slice = Math.min(q, p.rem);
+          pushSeg(segs, p.pid, t, t + slice, p.color);
+          t += slice; p.rem -= slice; pull();
+          if (p.rem > 0) queue.push(p); else { p.ct = t; p.done = true; doneCount++; }
+        }
+      }
+
+      const tag = algo === 'rr' ? `RR (Q=${q})` : algo.toUpperCase();
+      renderSchedule(tag, segs, list);
+    }
+
+    function pushSeg(segs, label, start, end, color) {
+      const last = segs[segs.length - 1];
+      if (last && last.label === label && last.end === start) last.end = end;
+      else segs.push({ label, start, end, color });
+    }
+
+    function renderSchedule(title, segs, list) {
+      document.getElementById('schedResultCard').style.display = 'block';
+      document.getElementById('schedTitle').textContent = `Result — ${title}`;
+      const total = segs.reduce((s, x) => s + (x.end - x.start), 0) || 1;
+      const busy = segs.filter(x => !x.idle).reduce((s, x) => s + (x.end - x.start), 0);
+
+      document.getElementById('ganttBar').innerHTML = segs.map(s => {
+        const w = ((s.end - s.start) / total) * 100;
+        const cls = s.idle ? 'gantt-block idle' : 'gantt-block';
+        const style = s.idle ? `width:${w}%` : `width:${w}%;background:${s.color}`;
+        return `<div class="${cls}" style="${style}" title="${s.label} (${s.start}-${s.end})">${s.label}<br/>(${s.start}-${s.end})</div>`;
+      }).join('');
+
+      let wtSum = 0, tatSum = 0;
+      document.getElementById('resultTableBody').innerHTML = list.map(p => {
+        const tat = p.ct - p.at, wt = tat - p.bt;
+        tatSum += tat; wtSum += wt;
+        return `<tr><td><strong>${p.pid}</strong></td><td>${p.at}</td><td>${p.bt}</td><td>${p.prio}</td><td>${p.ct}</td><td>${tat}</td><td>${wt}</td></tr>`;
+      }).join('');
+
+      document.getElementById('schedMetrics').innerHTML = `
+        <div class="kpi"><span>Avg WT</span><strong>${(wtSum / list.length).toFixed(2)}</strong></div>
+        <div class="kpi"><span>Avg TAT</span><strong>${(tatSum / list.length).toFixed(2)}</strong></div>
+        <div class="kpi"><span>Makespan</span><strong>${total}</strong></div>
+        <div class="kpi"><span>CPU Util</span><strong>${((busy / total) * 100).toFixed(1)}%</strong></div>
+      `;
+    }
+
+    function calcNeed() {
+      return bankerState.max.map((r, i) => r.map((v, j) => v - bankerState.alloc[i][j]));
+    }
+
+    function runSafety(alloc, avail) {
+      const n = alloc.length, m = avail.length;
+      const need = alloc.map((r, i) => bankerState.max[i].map((v, j) => v - r[j]));
+      const work = [...avail], finish = Array(n).fill(false), seq = [];
+      let moved = true;
+      while (moved) {
+        moved = false;
+        for (let i = 0; i < n; i++) {
+          if (!finish[i] && need[i].every((v, j) => v <= work[j])) {
+            for (let j = 0; j < m; j++) work[j] += alloc[i][j];
+            finish[i] = true; seq.push('P' + i); moved = true;
+          }
+        }
+      }
+      return { safe: finish.every(Boolean), seq };
+    }
+
+    function loadBankerDemo() {
+      bankerState = {
+        alloc: [[0,1,0],[2,0,0],[3,0,2],[2,1,1],[0,0,2]],
+        max:   [[7,5,3],[3,2,2],[9,0,2],[2,2,2],[4,3,3]],
+        avail: [3,3,2]
+      };
+      renderBanker();
+      checkBankerSafe();
+    }
+
+    function presetUnsafeRequest() {
+      reqPid.value = '0'; req0.value = '2'; req1.value = '3'; req2.value = '0';
+      document.getElementById('bankerStatus').innerHTML =
+        `<div class="badge wait">[Ready] P0 (2 3 0) loaded — click Request to test Rollback.</div>`;
+    }
+
+    function checkBankerSafe() {
+      const res = runSafety(bankerState.alloc, bankerState.avail);
+      const el = document.getElementById('bankerStatus');
+      if (res.safe) {
+        el.innerHTML = `<div class="badge safe">[SAFE STATE] ${res.seq.join(' → ')}</div>`;
+        logCli(`[SAFE] ${res.seq.join(' -> ')}`);
+      } else {
+        el.innerHTML = `<div class="badge unsafe">[UNSAFE STATE] No safe sequence.</div>`;
+        logCli('[UNSAFE]');
+      }
+    }
+
+    function requestResources() {
+      const pid = Number(reqPid.value);
+      const req = [Number(req0.value), Number(req1.value), Number(req2.value)];
+      const need = calcNeed()[pid];
+      const el = document.getElementById('bankerStatus');
+
+      if (req.some((v, j) => v > need[j])) {
+        el.innerHTML = `<div class="badge unsafe">[Denied] Request exceeds Need for P${pid}.</div>`;
+        return logCli(`[Denied] P${pid}`);
+      }
+      if (req.some((v, j) => v > bankerState.avail[j])) {
+        el.innerHTML = `<div class="badge wait">[Wait] Resources not available for P${pid}.</div>`;
+        return logCli(`[Wait] P${pid}`);
+      }
+
+      const tAlloc = bankerState.alloc.map(r => [...r]);
+      const tAvail = [...bankerState.avail];
+      for (let j = 0; j < 3; j++) { tAlloc[pid][j] += req[j]; tAvail[j] -= req[j]; }
+      const res = runSafety(tAlloc, tAvail);
+      if (res.safe) {
+        bankerState.alloc = tAlloc; bankerState.avail = tAvail;
+        renderBanker();
+        el.innerHTML = `<div class="badge safe">[Granted] P${pid} — ${res.seq.join(' → ')}</div>`;
+        logCli(`[Granted] P${pid} -> ${res.seq.join(' -> ')}`);
+      } else {
+        el.innerHTML = `<div class="badge unsafe">[Unsafe / Rollback] Reverted P${pid} request.</div>`;
+        logCli(`[Rollback] P${pid}`);
+      }
+    }
+
+    function renderBanker() {
+      const need = calcNeed();
+      document.getElementById('availableText').textContent = `Available: ${bankerState.avail.join(' ')}`;
+      document.getElementById('bankerTableBody').innerHTML = bankerState.alloc.map((r, i) => `
+        <tr><td><strong>P${i}</strong></td><td>${r.join(' ')}</td><td>${bankerState.max[i].join(' ')}</td><td>${need[i].join(' ')}</td></tr>
+      `).join('');
+    }
+
+    function logCli(msg) {
+      const el = document.getElementById('cliLog');
+      el.textContent += `\n> ${msg}`;
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function clearCli() { document.getElementById('cliLog').textContent = 'CPU-SIM Glass Ready.'; }
+    function runPresetCli(cmd) { cliInput.value = cmd; runCli(); }
+
+    function runCli() {
+      const raw = cliInput.value.trim();
+      if (!raw) return;
+      cliInput.value = '';
+      const p = raw.split(/\s+/), cmd = p[0].toLowerCase();
+      if (cmd === 'help') logCli('banker demo | banker safe | banker req <pid> <r0> <r1> <r2> | run <fcfs|sjf|srtf|priority|rr> [q]');
+      else if (cmd === 'banker' && p[1] === 'demo') loadBankerDemo();
+      else if (cmd === 'banker' && p[1] === 'safe') checkBankerSafe();
+      else if (cmd === 'banker' && p[1] === 'req') {
+        reqPid.value = p[2] ?? '0'; req0.value = p[3] ?? '0'; req1.value = p[4] ?? '0'; req2.value = p[5] ?? '0';
+        requestResources();
+      } else if (cmd === 'run' && p[1]) {
+        algoSelect.value = p[1].toLowerCase();
+        toggleQuantum();
+        if (p[2]) quantumVal.value = p[2];
+        runScheduler();
+        logCli(`Ran ${algoSelect.value.toUpperCase()}`);
+      } else logCli(`Unknown: ${raw}`);
+    }
+
+    loadDemoProcesses();
+    loadBankerDemo();
+  </script>
+</body>
+</html>
